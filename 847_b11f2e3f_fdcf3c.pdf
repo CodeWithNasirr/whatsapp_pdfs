@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lights Out, Night Tower</title>
+<meta name="claude:search" content="A puzzle game where you switch off every window in a building. Tapping a window flips it and its neighbors. It has growing levels, undo and restart, in the style of the classic Lights Out.">
+<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+<style>
+:root{color-scheme:light;--sky:#dfe6ff;--ink:#1c2147;--wall:#4a5190;--off:#252a58;--on:#ffcf4a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--sky:#0f1231;--ink:#eef0ff;--wall:#343a73;--off:#191d45}}
+:root[data-theme="dark"]{color-scheme:dark;--sky:#0f1231;--ink:#eef0ff;--wall:#343a73;--off:#191d45}
+body{margin:0;background:var(--sky);color:var(--ink);font-family:Fredoka,system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:20px 16px}
+h1{margin:0 0 6px;font-size:2rem}
+p{margin:8px 0;min-height:1.4em}
+#board{display:grid;gap:10px;background:var(--wall);padding:16px;border-radius:120px 120px 8px 8px;padding-top:48px;margin:12px 0}
+.w{aspect-ratio:1;border:0;border-radius:50% 50% 6px 6px;background:var(--off);cursor:pointer;padding:0}
+.w.on{background:var(--on);box-shadow:0 0 18px var(--on)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.c{font:600 1rem Fredoka,system-ui,sans-serif;background:none;color:var(--ink);border:2px solid var(--ink);border-radius:99px;padding:8px 18px;margin:4px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Night Tower</h1>
+<p>Turn off every light. A tap flips that window and the ones beside it.</p>
+<p id="info" aria-live="polite"></p>
+<div id="board"></div>
+<button class="c" id="undo">Undo</button>
+<button class="c" id="restart">Restart</button>
+<button class="c" id="next">New puzzle</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let level=1,n,cells,start,target,history,won,busy=false,playing=false;
+// Safe calls: the game still works if the SDK is blocked
+const poki=name=>window.PokiSDK?window.PokiSDK[name]():Promise.resolve();
+function stopPlay(){if(playing){playing=false;poki('gameplayStop')}}
+function flip(i){
+  const r=Math.floor(i/n),c=i%n;
+  [[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(([a,b])=>{
+    const y=r+a,x=c+b;
+    if(y>=0&&y<n&&x>=0&&x<n)cells[y*n+x]^=1;
+  });
+}
+function newPuzzle(){
+  n=level<3?3:level<6?4:5;
+  target=Math.min(level+1,n*n-2);
+  do{
+    cells=Array(n*n).fill(0);
+    [...cells.keys()].sort(()=>Math.random()-.5).slice(0,target).forEach(flip);
+  }while(!cells.includes(1));
+  start=[...cells];history=[];won=false;
+  $('board').style.gridTemplateColumns=`repeat(${n},1fr)`;
+  $('board').replaceChildren(...cells.map((_,i)=>{
+    const b=document.createElement('button');
+    b.onclick=()=>{if(won||busy)return;if(!playing){playing=true;poki('gameplayStart')}flip(i);history.push(i);draw()};
+    return b;
+  }));
+  $('next').textContent='New puzzle';
+  draw();
+}
+function draw(){
+  [...$('board').children].forEach((b,i)=>{
+    b.className='w'+(cells[i]?' on':'');
+    b.setAttribute('aria-label',`Row ${Math.floor(i/n)+1}, column ${i%n+1}, ${cells[i]?'lit':'dark'}`);
+  });
+  won=!cells.includes(1);
+  if(won)stopPlay();
+  $('info').textContent=won?`All dark! Solved in ${history.length} moves.`:`Level ${level}. Moves: ${history.length}. Goal: ${target} or fewer.`;
+  if(won)$('next').textContent='Next level';
+}
+$('undo').onclick=()=>{if(!busy&&!won&&history.length){flip(history.pop());draw()}};
+$('restart').onclick=()=>{if(busy)return;cells=[...start];history=[];$('next').textContent='New puzzle';draw()};
+$('next').onclick=async()=>{
+  if(busy)return;
+  busy=true;stopPlay();
+  try{await poki('commercialBreak')}catch(e){}
+  if(won)level++;
+  newPuzzle();busy=false;
+};
+newPuzzle();
+poki('init').catch(()=>{}).then(()=>poki('gameLoadingFinished'));
+</script>
+</body>
+</html>
